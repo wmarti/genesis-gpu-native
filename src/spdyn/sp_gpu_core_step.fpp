@@ -1245,10 +1245,12 @@ contains
       call constrain(GcConstrainVV1 + merge(0_c_int32_t, GcConstrainDefer, &
                      want_energy), 'Gpu_Core_Vverlet> a constraint group '//&
                      'did not converge; see GPU_Core_Constraint')
-      ! stock r-RESPA keeps the constraint virial out of the virial
+      ! stock r-RESPA and group_tp keep the constraint virial out of the
+      ! virial (group_tp's is the molecular one)
       do k = 1, 3
         dynvars%virial_const(k,k) = viri3(k)
-        if (.not. respa) dynvars%virial(k,k) = dynvars%virial(k,k) + viri3(k)
+        if (.not. (respa .or. ensemble%group_tp))                         &
+          dynvars%virial(k,k) = dynvars%virial(k,k) + viri3(k)
       end do
 
       ! nve_vv1_nogroup: on an output step the post-RATTLE velocity is the
@@ -1454,8 +1456,8 @@ contains
                              'Gpu_Core_Vverlet> npt rattle')
       ! Stock nve_vv2 adds half of the post-RATTLE constraint virial to
       ! the force virial; VV1's constraint virial remains a separate value.
-      ! mtk_barostat_vv2 adds it only without group temperature.
-      if (.not. respa .and. .not. npt) then
+      ! nve_vv2 and mtk_barostat_vv2 add it only without group temperature.
+      if (.not. respa .and. .not. npt .and. .not. ensemble%group_tp) then
         do k = 1, 3
           dynvars%virial(k,k) = dynvars%virial(k,k) + 0.5_dp*viri3(k)
         end do
@@ -2199,7 +2201,8 @@ contains
                        'group did not converge; see GPU_Core_Constraint')
         do k = 1, 3
           dynvars%virial_const(k,k) = viri3(k)
-          dynvars%virial(k,k) = dynvars%virial(k,k) + viri3(k)
+          if (.not. ensemble%group_tp)                                    &
+            dynvars%virial(k,k) = dynvars%virial(k,k) + viri3(k)
         end do
         if (want_energy .and. ensemble%group_tp) &
           call add_group_virial('Gpu_Core_Remd> group virial')

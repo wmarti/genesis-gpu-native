@@ -886,7 +886,7 @@ contains
 
     case (EnsembleNVE)
 
-      call nve_vv2(dynamics, domain, constraints, dynvars)
+      call nve_vv2(dynamics, ensemble%group_tp, domain, constraints, dynvars)
 
     case (EnsembleNVT)
 
@@ -894,7 +894,7 @@ contains
 
       case (TpcontrolBussi, TpcontrolBerendsen, TpcontrolNHC, TpcontrolLangevin)
 
-        call nve_vv2(dynamics, domain, constraints, dynvars)
+        call nve_vv2(dynamics, ensemble%group_tp, domain, constraints, dynvars)
 
       case default
 
@@ -1065,7 +1065,10 @@ contains
     if (constraints%rigid_bond) then
       call compute_constraints(ConstraintModeLEAP, .true., dt, coord_ref,  &
                                domain, constraints, coord, vel, viri_const)
-      virial(1:3,1:3) = virial(1:3,1:3) + viri_const(1:3,1:3)
+      ! group_tp: the virial is the molecular one (force virial plus the
+      ! group term above); the constraint forces act within the rigid
+      ! groups and add nothing to it, as in mtk_barostat_vv1 and the NVT
+      ! group_tp VV1
     end if
 
     return
@@ -1254,16 +1257,18 @@ contains
   !> @brief        VV2 with NVE
   !! @authors      JJ
   !! @param[in]    dynamics    : dynamics information
+  !! @param[in]    group_tp    : group temperature and pressure
   !! @param[inout] domain      : domain information
   !! @param[inout] constraints : constraints information
   !! @param[inout] dynvars     : dynamic variables information
   !
   !======1=========2=========3=========4=========5=========6=========7=========8
 
-  subroutine nve_vv2(dynamics, domain, constraints, dynvars)
+  subroutine nve_vv2(dynamics, group_tp, domain, constraints, dynvars)
 
     ! formal arguments
     type(s_dynamics),        intent(in)    :: dynamics
+    logical,                 intent(in)    :: group_tp
     type(s_domain),  target, intent(inout) :: domain
     type(s_constraints),     intent(inout) :: constraints
     type(s_dynvars), target, intent(inout) :: dynvars
@@ -1358,9 +1363,13 @@ contains
       end do 
       !$omp end parallel
     end if
-    virial(1,1) = virial(1,1) + 0.5_dp*virial_constraint(1)
-    virial(2,2) = virial(2,2) + 0.5_dp*virial_constraint(2)
-    virial(3,3) = virial(3,3) + 0.5_dp*virial_constraint(3)
+    ! group_tp: no constraint virial in the molecular virial (as in
+    ! mtk_barostat_vv2)
+    if (.not. group_tp) then
+      virial(1,1) = virial(1,1) + 0.5_dp*virial_constraint(1)
+      virial(2,2) = virial(2,2) + 0.5_dp*virial_constraint(2)
+      virial(3,3) = virial(3,3) + 0.5_dp*virial_constraint(3)
+    end if
 
     return
 
